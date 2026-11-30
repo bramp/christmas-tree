@@ -385,6 +385,8 @@ export class ChristmasTree {
     star.name = 'StarTopper';
     star.position.y = this.trunkHeight + this.coneHeight + 0.07;
     star.rotation.y = Math.PI / 4;
+    star.castShadow = true;
+    star.receiveShadow = true;
     this.group.add(star);
     return star;
   }

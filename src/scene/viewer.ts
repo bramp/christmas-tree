@@ -90,11 +90,16 @@ export class TreeViewer {
     this.scene.add(hemisphere);
 
     const keyLight = new THREE.DirectionalLight(0xffe8c2, 0.95);
-    keyLight.position.set(2.8, 4.2, 3.0);
+    keyLight.position.set(2.4, 5.4, 2.6);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(1024, 1024);
     keyLight.shadow.camera.near = 0.5;
-    keyLight.shadow.camera.far = 12;
+    keyLight.shadow.camera.far = 14;
+    keyLight.shadow.camera.left = -3.5;
+    keyLight.shadow.camera.right = 3.5;
+    keyLight.shadow.camera.top = 3.5;
+    keyLight.shadow.camera.bottom = -3.5;
+    keyLight.shadow.bias = -0.0005;
     this.scene.add(keyLight);
 
     const rimLight = new THREE.DirectionalLight(0x4c7cf0, 0.4);
