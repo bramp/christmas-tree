@@ -47,6 +47,18 @@ describe('ChristmasTree', () => {
     expect(updatedHex).toBeDefined();
     expect(updatedHex).not.toBe(initialHex);
 
+    // Steady mode should keep LED color and scale constant over time
+    tree.setLedMode('steady');
+    const steadyHex0 = tree.ledMeshes[0]?.material.color.getHex();
+    tree.updateDecorativeAnimation(3.5);
+    const steadyHex1 = tree.ledMeshes[0]?.material.color.getHex();
+    expect(steadyHex0).toBe(steadyHex1);
+    expect(tree.ledMeshes[0]?.scale.x).toBe(1.0);
+
+    // Ornaments have CubeCameras and glossy clearcoat materials
+    expect(tree.ornaments.cubeCameras).toHaveLength(6);
+    expect(tree.ornaments.baubleMeshes[0]?.material.clearcoat).toBe(1.0);
+
     tree.setLedMode('off');
     expect(tree.ledMeshes[0]?.material.color.getHex()).toBe(0x11161b);
 

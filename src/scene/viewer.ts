@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { ChristmasTree } from './christmasTree.js';
 
 export interface TreeViewerOptions {
@@ -18,6 +19,7 @@ export class TreeViewer {
   private animationFrameId: number | null = null;
   private startTimeMs = 0;
   private readonly resizeObserver: ResizeObserver;
+  private readonly envTexture: THREE.Texture;
 
   public constructor(options: TreeViewerOptions) {
     this.container = options.container;
@@ -42,7 +44,14 @@ export class TreeViewer {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.1;
+    this.renderer.toneMappingExposure = 1.15;
+
+    const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
+    const roomEnv = new RoomEnvironment();
+    this.envTexture = pmremGenerator.fromScene(roomEnv, 0.04).texture;
+    this.scene.environment = this.envTexture;
+    roomEnv.dispose();
+    pmremGenerator.dispose();
 
     this.container.appendChild(this.renderer.domElement);
 
@@ -60,6 +69,7 @@ export class TreeViewer {
     this.setupLighting();
     this.setupFloor();
     this.scene.add(this.tree.group);
+    this.tree.ornaments.updateReflections(this.renderer, this.scene);
 
     this.resizeObserver = new ResizeObserver(() => {
       this.handleResize();
@@ -132,6 +142,7 @@ export class TreeViewer {
       this.animationFrameId = requestAnimationFrame(tick);
       const elapsedSec = (nowMs - this.startTimeMs) / 1000;
       this.tree.updateDecorativeAnimation(elapsedSec);
+      this.tree.ornaments.updateReflections(this.renderer, this.scene, 3);
       this.controls.update();
       this.renderer.render(this.scene, this.camera);
     };
@@ -150,6 +161,7 @@ export class TreeViewer {
     this.stop();
     this.resizeObserver.disconnect();
     this.controls.dispose();
+    this.envTexture.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }

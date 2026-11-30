@@ -457,33 +457,46 @@ export class ChristmasTree {
   }
 
   /**
-   * Computes a warm festive color for LED `id` at elapsed time `timeSec`.
+   * Computes a festive color for LED `id` at elapsed time `timeSec`.
    */
   public getDecorativeColor(id: number, timeSec: number, animate = true): THREE.Color {
     const palette = [
-      0xff3b30, // Warm red
-      0xffcc00, // Gold
-      0x34c759, // Emerald green
-      0x00b0ff, // Ice blue
-      0xff9500, // Warm amber
-      0xfff4d6, // Warm white
+      0xff2a1f, // Vibrant red
+      0xffd000, // Bright gold
+      0x1ee65a, // Emerald green
+      0x00c8ff, // Ice blue
+      0xff7b00, // Warm amber
+      0xfff5d6, // Warm white
     ];
-    const baseHex = palette[id % palette.length] ?? 0xfff4d6;
+    const baseHex = palette[id % palette.length] ?? 0xfff5d6;
     const color = new THREE.Color(baseHex);
 
     if (!animate) {
-      return color;
+      return color.multiplyScalar(1.35);
     }
 
-    // Gentle traveling wave + per-LED twinkle
-    const wave = 0.72 + 0.28 * Math.sin(timeSec * 2.8 - id * 0.22);
-    const twinkle = 0.85 + 0.15 * Math.cos(timeSec * 5.3 + id * 1.7);
-    color.multiplyScalar(wave * twinkle);
+    // Distinct multi-frequency twinkle: each LED cycles between near-dark (0.06)
+    // and a bright HDR flash (2.2), with an occasional warm-white sparkle peak.
+    const speed = 2.4 + (id % 7) * 0.45;
+    const phase = id * 1.93;
+    const primaryWave = 0.5 + 0.5 * Math.sin(timeSec * speed + phase);
+    const secondaryWave = 0.5 + 0.5 * Math.cos(timeSec * (speed * 1.63) - id * 0.77);
+
+    // Sharpen the curve so bulbs spend time dim and pop brightly when twinkling
+    const pulse = Math.pow(primaryWave * 0.7 + secondaryWave * 0.3, 2.6);
+    const intensity = 0.06 + 2.15 * pulse;
+    color.multiplyScalar(intensity);
+
+    if (pulse > 0.86) {
+      const sparkle = (pulse - 0.86) / 0.14;
+      color.lerp(new THREE.Color(0xffffff), sparkle * 0.55);
+    }
+
     return color;
   }
 
   /**
-   * Updates LED colors according to the active `LedMode` ('twinkle' | 'steady' | 'off').
+   * Updates LED colors and bulb scale according to the active `LedMode` ('twinkle' | 'steady' | 'off').
    */
   public updateDecorativeAnimation(timeSec: number): void {
     const isOff = this.currentLedMode === 'off';
@@ -494,8 +507,17 @@ export class ChristmasTree {
       if (!mesh) continue;
       if (isOff) {
         mesh.material.color.setHex(0x11161b);
+        mesh.scale.setScalar(0.85);
       } else {
-        mesh.material.color.copy(this.getDecorativeColor(id, timeSec, animate));
+        const color = this.getDecorativeColor(id, timeSec, animate);
+        mesh.material.color.copy(color);
+        if (animate) {
+          const luma = Math.max(color.r, color.g, color.b);
+          const scale = 0.68 + Math.min(1.45, luma * 0.38);
+          mesh.scale.setScalar(scale);
+        } else {
+          mesh.scale.setScalar(1.0);
+        }
       }
     }
   }

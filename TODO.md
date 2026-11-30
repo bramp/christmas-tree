@@ -20,15 +20,16 @@ Scaffold the repository following the standards in `/Users/bramp/personal/update
 Build a standalone 3D virtual Christmas tree in the browser that the user can pan, orbit, and zoom around:
 
 - [x] Implement Three.js viewport (`src/scene/viewer.ts`) with responsive canvas, `PerspectiveCamera`, lighting, and damped `OrbitControls` (orbit, pan, zoom)
-- [x] Implement procedural Christmas tree (`src/scene/christmasTree.ts`) with trunk cylinder, dark-green foliage cone (`2.0m` height, `0.7m` radius), and 30–50 randomized branch cylinders/cones
-- [x] Generate 128 addressable LEDs (`src/scene/christmasTree.ts`) wrapped along a noisy helix on the tree surface, storing exact 3D coordinates (`Vec3`) and rendering emissive LED spheres with basic decorative color/twinkle animations
+- [x] Implement procedural Christmas tree (`src/scene/christmasTree.ts`) with recursive fractal pine branches (`InstancedMesh` woody stems + needle clusters) and toggleable simple foliage cone (`2.0m` height, `0.7m` radius)
+- [x] Generate 128 addressable LEDs (`src/scene/christmasTree.ts`) wrapped along a noisy helix on the tree surface, storing exact 3D coordinates (`Vec3`) and rendering emissive LED spheres with decorative color/twinkle animations
+- [x] Add clean HUD control panel (`src/ui/controls.ts`) to toggle Fractal vs. Cone tree style, LEDs (`Twinkle` / `Steady` / `Off`), ornaments, star topper, LED wire, and auto-rotation
 - [x] Wire up `src/main.ts` so opening the app launches the interactive 3D Christmas tree immediately
 
 ## Phase 3: Simulator Realism & Controls
 
 Add visual realism and simulation controls to stress-test future CV/SfM stages:
 
-- [ ] Add reflective ornaments (`src/scene/ornaments.ts`) with metallic baubles and on-demand `CubeCamera` environment map updates when LED states change
+- [x] Add reflective ornaments (`src/scene/ornaments.ts`) with metallic baubles and on-demand `CubeCamera` environment map updates when LED states change
 - [ ] Add `EffectComposer` + `UnrealBloomPass` post-processing (`src/scene/viewer.ts`) to simulate LED glow and camera sensor saturation
 - [ ] Add `lil-gui` control panel (`src/ui/controls.ts`) to toggle LED animation modes, branch density, ornament count/reflections, bloom strength/radius, and ambient light
 - [ ] Add deterministic scripted camera walk mode (360° orbit + vertical sine wave + configurable Perlin handheld jitter) alongside interactive `OrbitControls`
