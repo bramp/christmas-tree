@@ -9,11 +9,21 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
+    files: ['src/**/*.ts'],
     languageOptions: {
       ecmaVersion: 2023,
       sourceType: 'module',
       globals: {
         ...globals.browser,
+      },
+    },
+  },
+  {
+    files: ['*.config.{js,ts}'],
+    languageOptions: {
+      ecmaVersion: 2023,
+      sourceType: 'module',
+      globals: {
         ...globals.node,
       },
     },

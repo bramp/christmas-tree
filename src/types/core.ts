@@ -1,6 +1,6 @@
 export type Vec2 = [number, number];
 export type Vec3 = [number, number, number];
-export type Mat3 = number[]; // 9-element row-major 3x3 matrix
+export type Mat3 = [number, number, number, number, number, number, number, number, number]; // 9-element row-major 3x3 matrix
 
 export interface CameraIntrinsics {
   width: number;
@@ -20,15 +20,17 @@ export interface CameraPose {
 
 export type FlashFrameType = 'SYNC_ALL_ON' | 'DARK_ALL_OFF' | 'DATA_BIT';
 
-export interface FramePacket {
+interface FramePacketBase {
   frameIndex: number;
   cycleIndex: number;
   stepInCycle: number; // 0..11 within the current 12-frame flash cycle
-  frameType: FlashFrameType;
-  bitIndex?: number; // 0..9 if frameType === 'DATA_BIT' (7 Gray + 3 parity)
   imageData: ImageData;
   timestampMs: number;
 }
+
+export type FramePacket =
+  | (FramePacketBase & { frameType: 'SYNC_ALL_ON' | 'DARK_ALL_OFF' })
+  | (FramePacketBase & { frameType: 'DATA_BIT'; bitIndex: number });
 
 export interface FrameSource {
   readonly intrinsics: CameraIntrinsics;

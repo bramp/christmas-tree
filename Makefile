@@ -22,6 +22,7 @@ test:
 
 test-ci: format-check analyze
 	npm test
+	npm run build
 
 fix:
 	npx eslint --fix .

@@ -29,16 +29,16 @@ Build a standalone 3D virtual Christmas tree in the browser that the user can pa
 
 Add visual realism and simulation controls to stress-test future CV/SfM stages:
 
-- [x] Add reflective ornaments (`src/scene/ornaments.ts`) with metallic baubles and on-demand `CubeCamera` environment map updates when LED states change
+- [x] Add reflective ornaments (`src/scene/ornaments.ts`) with glossy clearcoat metallic baubles and real-time analytical LED reflections
 - [ ] Add `EffectComposer` + `UnrealBloomPass` post-processing (`src/scene/viewer.ts`) to simulate LED glow and camera sensor saturation
-- [ ] Add `lil-gui` control panel (`src/ui/controls.ts`) to toggle LED animation modes, branch density, ornament count/reflections, bloom strength/radius, and ambient light
+- [ ] Extend the HUD control panel (`src/ui/controls.ts`) with simulation realism sliders (branch density, ornament count, bloom strength/radius, ambient light, sensor noise)
 - [ ] Add deterministic scripted camera walk mode (360° orbit + vertical sine wave + configurable Perlin handheld jitter) alongside interactive `OrbitControls`
 
 ## Phase 4: Core Contracts, Flash Protocol & `SimulatorFrameSource`
 
 Connect the 3D simulator to the temporal coding protocol and frame extraction interface:
 
-- [ ] Define core data contracts in `src/types/core.ts` (`Vec2`, `Vec3`, `Mat3`, `CameraIntrinsics`, `CameraPose`, `FramePacket`, `FrameSource`, `LedObservation`, `KeyframeObservations`, `ReconstructionResult`, `GroundTruth`)
+- [x] Define core data contracts in `src/types/core.ts` (`Vec2`, `Vec3`, `Mat3`, `CameraIntrinsics`, `CameraPose`, `FramePacket`, `FrameSource`, `LedObservation`, `KeyframeObservations`, `ReconstructionResult`, `GroundTruth`)
 - [ ] Implement 12-step flash protocol in `src/protocol/flashProtocol.ts` (`SYNC_ALL_ON`, `DARK_ALL_OFF`, 7-bit Gray code, 3 parity/Hamming check bits) with unit tests in Vitest covering single-bit error rejection
 - [ ] Implement `SimulatorFrameSource` (`src/sources/simulatorSource.ts`) to drive the 3D tree LEDs with `FlashProtocol`, extract WebGL canvas pixels into `ImageData`, emit `FramePacket`s, and record `GroundTruth`
 

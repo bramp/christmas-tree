@@ -60,6 +60,7 @@ export class TreeOrnaments {
   }
 
   private buildBaubles(rng: () => number, ledPositions?: Map<number, Vec3>): void {
+    const unitSphereGeometry = new THREE.SphereGeometry(1, 28, 28);
     const capGeometry = new THREE.CylinderGeometry(0.012, 0.014, 0.016, 10);
     const capMaterial = new THREE.MeshStandardMaterial({
       color: 0xffdf6b,
@@ -86,7 +87,6 @@ export class TreeOrnaments {
       const z = radialDist * Math.sin(theta);
       const baubleCenter = new THREE.Vector3(x, y - baubleRadius * 0.25, z);
 
-      const geometry = new THREE.SphereGeometry(baubleRadius, 28, 28);
       const colorHex = BAUBLE_COLORS[i % BAUBLE_COLORS.length] ?? 0xff1744;
 
       const { ledIds, posUniforms, colorUniforms } = this.selectNearestLeds(
@@ -97,24 +97,27 @@ export class TreeOrnaments {
 
       const material = this.createReflectiveBaubleMaterial(
         colorHex,
-        baubleCenter,
         posUniforms,
         colorUniforms,
         ledIds.length,
       );
 
-      const bauble = new THREE.Mesh(geometry, material);
-      bauble.position.copy(baubleCenter);
+      const holder = new THREE.Group();
+      holder.position.copy(baubleCenter);
+
+      const bauble = new THREE.Mesh(unitSphereGeometry, material);
+      bauble.scale.setScalar(baubleRadius);
       bauble.castShadow = true;
       bauble.receiveShadow = true;
+      holder.add(bauble);
 
-      // Gold hanger cap on top of each bauble
+      // Gold hanger cap on top of each bauble (unscaled sibling in holder)
       const cap = new THREE.Mesh(capGeometry, capMaterial);
       cap.position.y = baubleRadius;
-      bauble.add(cap);
+      holder.add(cap);
 
       this.baubleMeshes.push(bauble);
-      this.group.add(bauble);
+      this.group.add(holder);
     }
   }
 
@@ -177,7 +180,6 @@ export class TreeOrnaments {
    */
   private createReflectiveBaubleMaterial(
     colorHex: number,
-    baubleCenter: THREE.Vector3,
     ledPositions: THREE.Vector3[],
     ledColors: THREE.Vector3[],
     ledCount: number,
@@ -194,9 +196,9 @@ export class TreeOrnaments {
       envMapIntensity: 1.8,
     });
 
-    material.customProgramCacheKey = () => 'bauble-analytical-led-reflections-v1';
+    material.customProgramCacheKey = () => 'bauble-analytical-led-reflections-v2';
     material.onBeforeCompile = (shader) => {
-      shader.uniforms.uBaubleCenter = { value: baubleCenter };
+      shader.uniforms.uOrnamentsMatrixWorld = { value: this.group.matrixWorld };
       shader.uniforms.uLedPositions = { value: ledPositions };
       shader.uniforms.uLedColors = { value: ledColors };
       shader.uniforms.uLedCount = { value: ledCount };
@@ -205,12 +207,14 @@ export class TreeOrnaments {
         .replace(
           '#include <common>',
           `#include <common>
-varying vec3 vBaubleWorldPos;`,
+varying vec3 vBaubleWorldPos;
+varying vec3 vBaubleCenterWorld;`,
         )
         .replace(
           '#include <project_vertex>',
           `#include <project_vertex>
-vBaubleWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
+vBaubleWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+vBaubleCenterWorld = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;`,
         );
 
       shader.fragmentShader = shader.fragmentShader
@@ -219,7 +223,8 @@ vBaubleWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
           `#include <common>
 #define MAX_REFLECTED_LEDS ${MAX_REFLECTED_LEDS}
 varying vec3 vBaubleWorldPos;
-uniform vec3 uBaubleCenter;
+varying vec3 vBaubleCenterWorld;
+uniform mat4 uOrnamentsMatrixWorld;
 uniform vec3 uLedPositions[MAX_REFLECTED_LEDS];
 uniform vec3 uLedColors[MAX_REFLECTED_LEDS];
 uniform int uLedCount;`,
@@ -227,7 +232,7 @@ uniform int uLedCount;`,
         .replace(
           '#include <opaque_fragment>',
           `{
-  vec3 N = normalize(vBaubleWorldPos - uBaubleCenter);
+  vec3 N = normalize(vBaubleWorldPos - vBaubleCenterWorld);
   vec3 V = normalize(cameraPosition - vBaubleWorldPos);
   float NdotV = max(dot(N, V), 0.0);
   vec3 R = reflect(-V, N);
@@ -239,7 +244,8 @@ uniform int uLedCount;`,
     vec3 col = uLedColors[i];
     if (dot(col, col) < 0.0004) continue;
 
-    vec3 toLed = uLedPositions[i] - vBaubleWorldPos;
+    vec3 ledWorldPos = (uOrnamentsMatrixWorld * vec4(uLedPositions[i], 1.0)).xyz;
+    vec3 toLed = ledWorldPos - vBaubleWorldPos;
     float dist = length(toLed);
     vec3 L = toLed / max(dist, 0.001);
 
@@ -301,5 +307,34 @@ uniform int uLedCount;`,
    */
   public getBoundLedCount(index: number): number {
     return this.reflectionBindings[index]?.ledIds.length ?? 0;
+  }
+
+  /**
+   * Returns a read-only view of the live RGB uniform colors for bauble `index` (for testing).
+   */
+  public getReflectedLedColors(index: number): readonly THREE.Vector3[] {
+    return this.reflectionBindings[index]?.colorUniforms ?? [];
+  }
+
+  /**
+   * Releases all GPU geometries and materials owned by the ornaments.
+   */
+  public dispose(): void {
+    const geometries = new Set<THREE.BufferGeometry>();
+    const materials = new Set<THREE.Material>();
+
+    this.group.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        geometries.add(obj.geometry);
+        if (Array.isArray(obj.material)) {
+          for (const mat of obj.material) materials.add(mat);
+        } else {
+          materials.add(obj.material);
+        }
+      }
+    });
+
+    for (const geo of geometries) geo.dispose();
+    for (const mat of materials) mat.dispose();
   }
 }

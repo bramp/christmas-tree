@@ -5,6 +5,17 @@ import { TreeOrnaments } from './ornaments.js';
 export type TreeStyle = 'fractal' | 'cone';
 export type LedMode = 'twinkle' | 'steady' | 'off';
 
+const LED_PALETTE = [
+  0xff2a1f, // Vibrant red
+  0xffd000, // Bright gold
+  0x1ee65a, // Emerald green
+  0x00c8ff, // Ice blue
+  0xff7b00, // Warm amber
+  0xfff5d6, // Warm white
+] as const;
+
+const SPARKLE_WHITE = new THREE.Color(0xffffff);
+
 export interface ChristmasTreeOptions {
   /** Height of the foliage cone in meters (default: 2.0) */
   coneHeight?: number;
@@ -59,6 +70,7 @@ export class ChristmasTree {
   private readonly helixTurns: number;
   private currentStyle: TreeStyle;
   private currentLedMode: LedMode = 'twinkle';
+  private ledStateDirty = true;
 
   public constructor(options: ChristmasTreeOptions = {}) {
     this.coneHeight = options.coneHeight ?? 2.0;
@@ -142,6 +154,7 @@ export class ChristmasTree {
       metalness: 0.05,
       flatShading: true,
     });
+    const unitBranchGeo = new THREE.ConeGeometry(1, 1, 8);
 
     for (let i = 0; i < this.branchCount; i++) {
       // Normalized height along the cone (avoid very tip)
@@ -154,8 +167,8 @@ export class ChristmasTree {
       const branchLength = (0.18 + 0.14 * rng()) * (1 - 0.45 * hNorm);
       const branchRadius = branchLength * (0.38 + 0.12 * rng());
 
-      const branchGeo = new THREE.ConeGeometry(branchRadius, branchLength, 8);
-      const branch = new THREE.Mesh(branchGeo, branchMaterial);
+      const branch = new THREE.Mesh(unitBranchGeo, branchMaterial);
+      branch.scale.set(branchRadius, branchLength, branchRadius);
 
       // Position near the cone surface protruding outward and slightly upward
       const radialDist = Math.max(0.05, radiusAtY - branchLength * 0.2);
@@ -326,7 +339,7 @@ export class ChristmasTree {
       if (mat) stemInstanced.setMatrixAt(i, mat);
     }
 
-    // Build InstancedMesh for pine needle clusters with subtle per-instance green variation
+    // Build InstancedMesh for pine needle clusters with subtle per-instance brightness variation
     const needleGeo = new THREE.ConeGeometry(1.0, 1.0, 5);
     const needleMat = new THREE.MeshStandardMaterial({
       color: 0x236b38,
@@ -343,8 +356,9 @@ export class ChristmasTree {
       const mat = needleMatrices[i];
       if (!mat) continue;
       needleInstanced.setMatrixAt(i, mat);
-      const shade = 0.82 + 0.36 * rng();
-      tempColor.setRGB(0.11 * shade, 0.38 * shade, 0.19 * shade);
+      // Greyscale multiplier so Three.js material.color * instanceColor avoids double-tinting
+      const shade = 0.72 + 0.56 * rng();
+      tempColor.setRGB(shade, shade, shade);
       needleInstanced.setColorAt(i, tempColor);
     }
 
@@ -441,11 +455,15 @@ export class ChristmasTree {
 
   public setLedMode(mode: LedMode): void {
     this.currentLedMode = mode;
+    this.ledStateDirty = true;
     this.updateDecorativeAnimation(0);
   }
 
   public setOrnamentsVisible(visible: boolean): void {
     this.ornaments.group.visible = visible;
+    if (visible) {
+      this.ornaments.syncLedColors(this.ledMeshes, this.currentLedMode === 'off');
+    }
   }
 
   public setStarVisible(visible: boolean): void {
@@ -460,21 +478,19 @@ export class ChristmasTree {
 
   /**
    * Computes a festive color for LED `id` at elapsed time `timeSec`.
+   * Writes into `target` to avoid per-frame allocations when called in the render loop.
    */
-  public getDecorativeColor(id: number, timeSec: number, animate = true): THREE.Color {
-    const palette = [
-      0xff2a1f, // Vibrant red
-      0xffd000, // Bright gold
-      0x1ee65a, // Emerald green
-      0x00c8ff, // Ice blue
-      0xff7b00, // Warm amber
-      0xfff5d6, // Warm white
-    ];
-    const baseHex = palette[id % palette.length] ?? 0xfff5d6;
-    const color = new THREE.Color(baseHex);
+  public getDecorativeColor(
+    id: number,
+    timeSec: number,
+    animate = true,
+    target = new THREE.Color(),
+  ): THREE.Color {
+    const baseHex = LED_PALETTE[id % LED_PALETTE.length] ?? 0xfff5d6;
+    target.setHex(baseHex);
 
     if (!animate) {
-      return color.multiplyScalar(1.35);
+      return target.multiplyScalar(1.35);
     }
 
     // Distinct multi-frequency twinkle: each LED cycles between near-dark (0.06)
@@ -487,14 +503,14 @@ export class ChristmasTree {
     // Sharpen the curve so bulbs spend time dim and pop brightly when twinkling
     const pulse = Math.pow(primaryWave * 0.7 + secondaryWave * 0.3, 2.6);
     const intensity = 0.06 + 2.15 * pulse;
-    color.multiplyScalar(intensity);
+    target.multiplyScalar(intensity);
 
     if (pulse > 0.86) {
       const sparkle = (pulse - 0.86) / 0.14;
-      color.lerp(new THREE.Color(0xffffff), sparkle * 0.55);
+      target.lerp(SPARKLE_WHITE, sparkle * 0.55);
     }
 
-    return color;
+    return target;
   }
 
   /**
@@ -504,6 +520,10 @@ export class ChristmasTree {
     const isOff = this.currentLedMode === 'off';
     const animate = this.currentLedMode === 'twinkle';
 
+    if (!animate && !this.ledStateDirty) {
+      return;
+    }
+
     for (let id = 0; id < this.ledMeshes.length; id++) {
       const mesh = this.ledMeshes[id];
       if (!mesh) continue;
@@ -511,8 +531,7 @@ export class ChristmasTree {
         mesh.material.color.setHex(0x11161b);
         mesh.scale.setScalar(0.85);
       } else {
-        const color = this.getDecorativeColor(id, timeSec, animate);
-        mesh.material.color.copy(color);
+        const color = this.getDecorativeColor(id, timeSec, animate, mesh.material.color);
         if (animate) {
           const luma = Math.max(color.r, color.g, color.b);
           const scale = 0.68 + Math.min(1.45, luma * 0.38);
@@ -521,8 +540,35 @@ export class ChristmasTree {
           mesh.scale.setScalar(1.0);
         }
       }
+    }
 
+    if (this.ornaments.group.visible) {
       this.ornaments.syncLedColors(this.ledMeshes, isOff);
     }
+    this.ledStateDirty = false;
+  }
+
+  /**
+   * Releases all GPU geometries and materials owned by this tree.
+   */
+  public dispose(): void {
+    this.ornaments.dispose();
+
+    const geometries = new Set<THREE.BufferGeometry>();
+    const materials = new Set<THREE.Material>();
+
+    this.group.traverse((obj) => {
+      if (obj instanceof THREE.Mesh || obj instanceof THREE.Line) {
+        geometries.add(obj.geometry);
+        if (Array.isArray(obj.material)) {
+          for (const mat of obj.material) materials.add(mat);
+        } else {
+          materials.add(obj.material);
+        }
+      }
+    });
+
+    for (const geo of geometries) geo.dispose();
+    for (const mat of materials) mat.dispose();
   }
 }

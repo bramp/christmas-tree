@@ -16,13 +16,17 @@ export class TreeViewer {
   public readonly tree: ChristmasTree;
 
   private readonly container: HTMLElement;
+  private readonly ownsTree: boolean;
   private animationFrameId: number | null = null;
   private startTimeMs = 0;
   private readonly resizeObserver: ResizeObserver;
-  private readonly envTexture: THREE.Texture;
+  private readonly envRenderTarget: THREE.WebGLRenderTarget;
+  private readonly disposableGeometries: THREE.BufferGeometry[] = [];
+  private readonly disposableMaterials: THREE.Material[] = [];
 
   public constructor(options: TreeViewerOptions) {
     this.container = options.container;
+    this.ownsTree = options.tree === undefined;
     this.tree = options.tree ?? new ChristmasTree();
 
     this.scene = new THREE.Scene();
@@ -48,8 +52,8 @@ export class TreeViewer {
 
     const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
     const roomEnv = new RoomEnvironment();
-    this.envTexture = pmremGenerator.fromScene(roomEnv, 0.04).texture;
-    this.scene.environment = this.envTexture;
+    this.envRenderTarget = pmremGenerator.fromScene(roomEnv, 0.04);
+    this.scene.environment = this.envRenderTarget.texture;
     roomEnv.dispose();
     pmremGenerator.dispose();
 
@@ -104,6 +108,8 @@ export class TreeViewer {
       roughness: 0.92,
       metalness: 0.05,
     });
+    this.disposableGeometries.push(floorGeometry);
+    this.disposableMaterials.push(floorMaterial);
     const floor = new THREE.Mesh(floorGeometry, floorMaterial);
     floor.name = 'Floor';
     floor.rotation.x = -Math.PI / 2;
@@ -117,6 +123,8 @@ export class TreeViewer {
       metalness: 0.05,
       side: THREE.DoubleSide,
     });
+    this.disposableGeometries.push(skirtGeometry);
+    this.disposableMaterials.push(skirtMaterial);
     const skirt = new THREE.Mesh(skirtGeometry, skirtMaterial);
     skirt.name = 'TreeSkirt';
     skirt.rotation.x = -Math.PI / 2;
@@ -159,7 +167,13 @@ export class TreeViewer {
     this.stop();
     this.resizeObserver.disconnect();
     this.controls.dispose();
-    this.envTexture.dispose();
+    if (this.ownsTree) {
+      this.tree.dispose();
+    }
+    for (const geo of this.disposableGeometries) geo.dispose();
+    for (const mat of this.disposableMaterials) mat.dispose();
+    this.scene.environment = null;
+    this.envRenderTarget.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }

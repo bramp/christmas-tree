@@ -6,6 +6,14 @@ export interface ControlsPanelOptions {
   viewer: TreeViewer;
 }
 
+function isTreeStyle(value: string | undefined): value is TreeStyle {
+  return value === 'fractal' || value === 'cone';
+}
+
+function isLedMode(value: string | undefined): value is LedMode {
+  return value === 'twinkle' || value === 'steady' || value === 'off';
+}
+
 export class ControlsPanel {
   public readonly element: HTMLElement;
   private readonly viewer: TreeViewer;
@@ -22,22 +30,28 @@ export class ControlsPanel {
 
   private render(): void {
     const tree = this.viewer.tree;
+    const initialStyle = tree.getTreeStyle();
+    const initialLedMode = tree.getLedMode();
+    const ornamentsChecked = tree.ornaments.group.visible ? 'checked' : '';
+    const starChecked = tree.starMesh.visible ? 'checked' : '';
+    const wireChecked = (tree.strandWire?.visible ?? true) ? 'checked' : '';
+    const autoRotateChecked = this.viewer.controls.autoRotate ? 'checked' : '';
 
     this.element.innerHTML = `
       <div class="controls-header">Scene Controls</div>
 
       <div class="control-row">
         <span class="control-label">Tree Style</span>
-        <div class="segmented-group" data-group="treeStyle">
-          <button type="button" data-value="fractal" class="active">Fractal</button>
+        <div class="segmented-group" data-group="treeStyle" role="group" aria-label="Tree Style">
+          <button type="button" data-value="fractal">Fractal</button>
           <button type="button" data-value="cone">Cone</button>
         </div>
       </div>
 
       <div class="control-row">
         <span class="control-label">LEDs</span>
-        <div class="segmented-group" data-group="ledMode">
-          <button type="button" data-value="twinkle" class="active">Twinkle</button>
+        <div class="segmented-group" data-group="ledMode" role="group" aria-label="LED Mode">
+          <button type="button" data-value="twinkle">Twinkle</button>
           <button type="button" data-value="steady">Steady</button>
           <button type="button" data-value="off">Off</button>
         </div>
@@ -47,43 +61,51 @@ export class ControlsPanel {
 
       <label class="toggle-row">
         <span>Ornaments</span>
-        <input type="checkbox" data-toggle="ornaments" checked />
+        <input type="checkbox" data-toggle="ornaments" ${ornamentsChecked} />
       </label>
 
       <label class="toggle-row">
         <span>Star Topper</span>
-        <input type="checkbox" data-toggle="star" checked />
+        <input type="checkbox" data-toggle="star" ${starChecked} />
       </label>
 
       <label class="toggle-row">
         <span>LED Wire</span>
-        <input type="checkbox" data-toggle="wire" checked />
+        <input type="checkbox" data-toggle="wire" ${wireChecked} />
       </label>
 
       <label class="toggle-row">
         <span>Auto-Rotate</span>
-        <input type="checkbox" data-toggle="autoRotate" />
+        <input type="checkbox" data-toggle="autoRotate" ${autoRotateChecked} />
       </label>
     `;
 
     // Segmented button groups
     const styleGroup = this.element.querySelector<HTMLElement>('[data-group="treeStyle"]');
-    styleGroup?.addEventListener('click', (event) => {
-      const btn = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-value]');
-      if (!btn) return;
-      const value = btn.dataset.value as TreeStyle;
-      tree.setTreeStyle(value);
-      this.setActiveSegment(styleGroup, value);
-    });
+    if (styleGroup) {
+      this.setActiveSegment(styleGroup, initialStyle);
+      styleGroup.addEventListener('click', (event) => {
+        if (!(event.target instanceof Element)) return;
+        const btn = event.target.closest<HTMLButtonElement>('button[data-value]');
+        const value = btn?.dataset.value;
+        if (!isTreeStyle(value)) return;
+        tree.setTreeStyle(value);
+        this.setActiveSegment(styleGroup, value);
+      });
+    }
 
     const ledGroup = this.element.querySelector<HTMLElement>('[data-group="ledMode"]');
-    ledGroup?.addEventListener('click', (event) => {
-      const btn = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-value]');
-      if (!btn) return;
-      const value = btn.dataset.value as LedMode;
-      tree.setLedMode(value);
-      this.setActiveSegment(ledGroup, value);
-    });
+    if (ledGroup) {
+      this.setActiveSegment(ledGroup, initialLedMode);
+      ledGroup.addEventListener('click', (event) => {
+        if (!(event.target instanceof Element)) return;
+        const btn = event.target.closest<HTMLButtonElement>('button[data-value]');
+        const value = btn?.dataset.value;
+        if (!isLedMode(value)) return;
+        tree.setLedMode(value);
+        this.setActiveSegment(ledGroup, value);
+      });
+    }
 
     // Checkboxes
     this.bindToggle('ornaments', (checked) => tree.setOrnamentsVisible(checked));
@@ -98,7 +120,9 @@ export class ControlsPanel {
   private setActiveSegment(groupEl: HTMLElement, activeValue: string): void {
     const buttons = groupEl.querySelectorAll<HTMLButtonElement>('button[data-value]');
     for (const btn of buttons) {
-      btn.classList.toggle('active', btn.dataset.value === activeValue);
+      const isActive = btn.dataset.value === activeValue;
+      btn.classList.toggle('active', isActive);
+      btn.setAttribute('aria-pressed', String(isActive));
     }
   }
 

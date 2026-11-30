@@ -8,10 +8,10 @@
 
 - **Language & Build:** TypeScript (strict ESM, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `verbatimModuleSyntax`), Vite, HTML5 Canvas.
 - **Quality & Tooling:** Uniform `Makefile` interface (`all`, `install`, `format`, `format-check`, `analyze`, `test`, `test-ci`, `fix`, `upgrade`), ESLint flat config, Prettier, Vitest, and SHA-pinned GitHub Actions (`test.yml`, `deploy.yml`, `dependabot-auto-merge.yml`).
-- **3D Viewport & Simulation:** `three` (`OrbitControls`, `EffectComposer`, `UnrealBloomPass`, `CubeCamera`).
+- **3D Viewport & Simulation:** `three` (`OrbitControls`, `RoomEnvironment`, `EffectComposer`, `UnrealBloomPass`).
 - **Linear Algebra & Optimization (Later Phases):** `ml-matrix` (SVD, eigendecomposition, matrix inversion) + custom pure-TypeScript Levenberg-Marquardt solver.
   - _Why pure TypeScript over OpenCV.js?_ For 128 LEDs and 30–60 keyframes, pure TypeScript runs in milliseconds on-device, avoids multi-megabyte WASM bundles, and eliminates manual C++ memory management (`.delete()`) bugs.
-- **UI Controls:** `lil-gui` for toggling tree appearance, simulation realism knobs, and stepping through reconstruction stages.
+- **UI Controls:** Lightweight zero-dependency HUD control panel (`src/ui/controls.ts`) for toggling tree appearance, simulation realism knobs, and stepping through reconstruction stages.
 - **Core Invariant:**
   1. The **3D Christmas Tree Scene (`src/scene/`)** works standalone as an interactive virtual tree that a user can pan, zoom, and orbit around in the browser.
   2. The **CV & SfM modules (`src/cv/`, `src/sfm/`)** never import `three` or access ground-truth simulation coordinates—they consume only raw `ImageData`, `CameraIntrinsics`, and flash-cycle metadata via `FrameSource`.
@@ -26,7 +26,7 @@ src/
 │   └── core.ts              # Shared interfaces (Vec3, FrameSource, Observations, Pose, etc.)
 ├── scene/
 │   ├── christmasTree.ts     # Procedural 3D tree, branches, star/trunk, and 128 LED strand
-│   ├── ornaments.ts         # Reflective baubles with on-demand CubeCamera updates
+│   ├── ornaments.ts         # Glossy baubles with analytical real-time LED reflections
 │   └── viewer.ts            # Three.js renderer, camera, OrbitControls, post-processing
 ├── protocol/
 │   └── flashProtocol.ts     # 12-step Gray code + parity/Hamming encoder & decoder
@@ -42,7 +42,7 @@ src/
 │   ├── pipeline.ts          # Incremental SfM orchestrator + Catmull-Rom spline interpolation
 │   └── alignment.ts         # Umeyama/Procrustes alignment (for simulator evaluation)
 ├── ui/
-│   ├── controls.ts          # lil-gui panel for tree & simulation parameters
+│   ├── controls.ts          # HUD control panel for tree & simulation parameters
 │   └── debugOverlay.ts      # 2D blob overlay & 3D reconstructed points/frustums/error vectors
 └── main.ts                  # Application entry point
 ```
@@ -129,9 +129,8 @@ export interface GroundTruth {
 - **Interactive Viewport (`viewer.ts`):**
   - Responsive WebGL canvas with `PerspectiveCamera` and `OrbitControls` (damping enabled) so the user can smoothly pan, zoom, and orbit around the virtual tree.
 - **Reflective Ornaments (`ornaments.ts`):**
-  - 10–15 mirrored baubles (`radius: 0.04m–0.07m`, `MeshStandardMaterial({ metalness: 1.0, roughness: 0.05 })`).
-  - Optional `THREE.WebGLCubeRenderTarget(64)` + `THREE.CubeCamera` per ornament to produce realistic specular LED glints.
-  - **Performance rule:** Only call `cubeCamera.update(renderer, scene)` when the LED state changes, hiding the ornament itself during its own cubemap update.
+  - 18 glossy metallic baubles (`radius: 0.048m–0.07m`, `MeshPhysicalMaterial` with clearcoat + `RoomEnvironment` IBL).
+  - Injects a lightweight analytical spherical-mirror reflection pass (`onBeforeCompile`) reflecting each bauble's nearest 10 live LEDs in real time at 60+ fps with zero extra GPU render passes.
 - **Post-Processing & Camera Motion (`viewer.ts`, `controls.ts`):**
   - `UnrealBloomPass` (toggleable strength/radius) to simulate LED glow and camera sensor saturation.
   - Configurable ambient lighting and additive sensor noise.
