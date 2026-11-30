@@ -1,5 +1,9 @@
 import * as THREE from 'three';
 import type { Vec3 } from '../types/core.js';
+import { TreeOrnaments } from './ornaments.js';
+
+export type TreeStyle = 'fractal' | 'cone';
+export type LedMode = 'twinkle' | 'steady' | 'off';
 
 export interface ChristmasTreeOptions {
   /** Height of the foliage cone in meters (default: 2.0) */
@@ -8,12 +12,16 @@ export interface ChristmasTreeOptions {
   coneRadius?: number;
   /** Height of the exposed trunk below the foliage in meters (default: 0.35) */
   trunkHeight?: number;
-  /** Number of protruding branch cones for depth and occlusion (default: 40) */
+  /** Number of primary boughs for simple cone style (default: 40) */
   branchCount?: number;
   /** Number of addressable LEDs along the strand (default: 128) */
   ledCount?: number;
   /** Number of helical turns the LED strand makes around the tree (default: 6.5) */
   helixTurns?: number;
+  /** Number of decorative ornaments (default: 18) */
+  ornamentCount?: number;
+  /** Initial tree geometry style (default: 'fractal') */
+  style?: TreeStyle;
   /** Deterministic PRNG seed (default: 1337) */
   seed?: number;
 }
@@ -36,6 +44,12 @@ export class ChristmasTree {
   public readonly ledPositions: Map<number, Vec3>;
   public readonly ledMeshes: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>[];
   public readonly branchGroup: THREE.Group;
+  public readonly fractalGroup: THREE.Group;
+  public readonly coneGroup: THREE.Group;
+  public readonly ledGroup: THREE.Group;
+  public readonly starMesh: THREE.Mesh;
+  public readonly ornaments: TreeOrnaments;
+  public readonly strandWire: THREE.Line | null;
 
   private readonly coneHeight: number;
   private readonly coneRadius: number;
@@ -43,6 +57,8 @@ export class ChristmasTree {
   private readonly branchCount: number;
   private readonly ledCount: number;
   private readonly helixTurns: number;
+  private currentStyle: TreeStyle;
+  private currentLedMode: LedMode = 'twinkle';
 
   public constructor(options: ChristmasTreeOptions = {}) {
     this.coneHeight = options.coneHeight ?? 2.0;
@@ -51,24 +67,45 @@ export class ChristmasTree {
     this.branchCount = options.branchCount ?? 40;
     this.ledCount = options.ledCount ?? 128;
     this.helixTurns = options.helixTurns ?? 6.5;
-    const rng = createSeededRandom(options.seed ?? 1337);
+    this.currentStyle = options.style ?? 'fractal';
+    const seed = options.seed ?? 1337;
+    const rng = createSeededRandom(seed);
 
     this.group = new THREE.Group();
     this.group.name = 'ChristmasTree';
     this.branchGroup = new THREE.Group();
     this.branchGroup.name = 'Branches';
+    this.fractalGroup = new THREE.Group();
+    this.fractalGroup.name = 'FractalFoliage';
+    this.coneGroup = new THREE.Group();
+    this.coneGroup.name = 'ConeFoliage';
+    this.ledGroup = new THREE.Group();
+    this.ledGroup.name = 'LedStrand';
+
     this.ledPositions = new Map<number, Vec3>();
     this.ledMeshes = [];
 
     this.buildTrunk();
-    this.buildFoliageCone();
-    this.buildBranches(rng);
-    this.buildStarTopper();
-    this.buildLedStrand(rng);
+    this.buildConeFoliage(createSeededRandom(seed + 1));
+    this.buildFractalFoliage(createSeededRandom(seed + 2));
+    this.starMesh = this.buildStarTopper();
+    this.strandWire = this.buildLedStrand(rng);
+    this.ornaments = new TreeOrnaments({
+      coneHeight: this.coneHeight,
+      coneRadius: this.coneRadius,
+      trunkHeight: this.trunkHeight,
+      count: options.ornamentCount ?? 18,
+      seed: seed + 100,
+    });
+    this.group.add(this.ornaments.group);
+
+    this.setTreeStyle(this.currentStyle);
   }
 
   private buildTrunk(): void {
-    const geometry = new THREE.CylinderGeometry(0.11, 0.15, this.trunkHeight + 0.2, 16);
+    // Full central trunk extending up to the top of the tree for fractal branches
+    const totalHeight = this.trunkHeight + this.coneHeight * 0.92;
+    const geometry = new THREE.CylinderGeometry(0.025, 0.14, totalHeight, 14);
     const material = new THREE.MeshStandardMaterial({
       color: 0x4a2f1b,
       roughness: 0.9,
@@ -76,13 +113,13 @@ export class ChristmasTree {
     });
     const trunk = new THREE.Mesh(geometry, material);
     trunk.name = 'Trunk';
-    trunk.position.y = (this.trunkHeight + 0.2) / 2;
+    trunk.position.y = totalHeight / 2;
     trunk.castShadow = true;
     trunk.receiveShadow = true;
     this.group.add(trunk);
   }
 
-  private buildFoliageCone(): void {
+  private buildConeFoliage(rng: () => number): void {
     const geometry = new THREE.ConeGeometry(this.coneRadius, this.coneHeight, 32, 8);
     const material = new THREE.MeshStandardMaterial({
       color: 0x164a28,
@@ -95,10 +132,8 @@ export class ChristmasTree {
     cone.position.y = this.trunkHeight + this.coneHeight / 2;
     cone.castShadow = true;
     cone.receiveShadow = true;
-    this.group.add(cone);
-  }
+    this.coneGroup.add(cone);
 
-  private buildBranches(rng: () => number): void {
     const branchMaterial = new THREE.MeshStandardMaterial({
       color: 0x1d5c32,
       roughness: 0.85,
@@ -117,8 +152,8 @@ export class ChristmasTree {
       const branchLength = (0.18 + 0.14 * rng()) * (1 - 0.45 * hNorm);
       const branchRadius = branchLength * (0.38 + 0.12 * rng());
 
-      const geometry = new THREE.ConeGeometry(branchRadius, branchLength, 8);
-      const branch = new THREE.Mesh(geometry, branchMaterial);
+      const branchGeo = new THREE.ConeGeometry(branchRadius, branchLength, 8);
+      const branch = new THREE.Mesh(branchGeo, branchMaterial);
 
       // Position near the cone surface protruding outward and slightly upward
       const radialDist = Math.max(0.05, radiusAtY - branchLength * 0.2);
@@ -137,10 +172,186 @@ export class ChristmasTree {
       this.branchGroup.add(branch);
     }
 
-    this.group.add(this.branchGroup);
+    this.coneGroup.add(this.branchGroup);
+    this.group.add(this.coneGroup);
   }
 
-  private buildStarTopper(): void {
+  /**
+   * Builds a procedural recursive fractal pine tree using instanced woody stems
+   * and needle clusters across 3 levels of branching (boughs -> sub-branches -> twigs).
+   */
+  private buildFractalFoliage(rng: () => number): void {
+    const stemMatrices: THREE.Matrix4[] = [];
+    const needleMatrices: THREE.Matrix4[] = [];
+
+    const up = new THREE.Vector3(0, 1, 0);
+    const dummyPos = new THREE.Vector3();
+    const dummyScale = new THREE.Vector3();
+    const dummyQuat = new THREE.Quaternion();
+
+    const addSegment = (
+      start: THREE.Vector3,
+      dir: THREE.Vector3,
+      length: number,
+      radius: number,
+      isNeedle: boolean,
+    ): THREE.Vector3 => {
+      const end = start.clone().addScaledVector(dir, length);
+      dummyPos.copy(start).addScaledVector(dir, length * 0.5);
+      dummyQuat.setFromUnitVectors(up, dir);
+      dummyScale.set(radius, length, radius);
+      const mat = new THREE.Matrix4().compose(dummyPos, dummyQuat, dummyScale);
+      if (isNeedle) {
+        needleMatrices.push(mat);
+      } else {
+        stemMatrices.push(mat);
+      }
+      return end;
+    };
+
+    const growBranch = (
+      origin: THREE.Vector3,
+      dir: THREE.Vector3,
+      length: number,
+      radius: number,
+      depth: number,
+    ): void => {
+      const end = addSegment(origin, dir, length, radius, false);
+
+      // Cloak the branch segment in lush pine needle clusters
+      const needleClusters = depth === 0 ? 5 : depth === 1 ? 4 : 3;
+      for (let c = 0; c < needleClusters; c++) {
+        const t = (c + 0.35) / needleClusters;
+        const clusterOrigin = origin.clone().addScaledVector(dir, length * t);
+        const fanCount = depth === 0 ? 4 : 3;
+        for (let f = 0; f < fanCount; f++) {
+          const spreadAngle = (f / (fanCount - 1) - 0.5) * 1.3 + (rng() - 0.5) * 0.25;
+          const sideAxis = new THREE.Vector3(-dir.z, 0, dir.x);
+          if (sideAxis.lengthSq() < 1e-4) sideAxis.set(1, 0, 0);
+          sideAxis.normalize();
+
+          const needleDir = dir
+            .clone()
+            .applyAxisAngle(up, spreadAngle)
+            .applyAxisAngle(sideAxis, -0.25 - 0.2 * rng())
+            .normalize();
+          const needleLen = Math.max(0.045, length * (0.34 + 0.14 * rng()) * (1.1 - 0.35 * t));
+          const needleRad = needleLen * (0.32 + 0.08 * rng());
+          addSegment(clusterOrigin, needleDir, needleLen, needleRad, true);
+        }
+      }
+
+      if (depth >= 2) {
+        // Terminal needle tuft at twig tip
+        addSegment(end, dir, length * 0.45, length * 0.16, true);
+        return;
+      }
+
+      // Spawn recursive lateral sub-branches (fractal self-similarity)
+      const pairs = depth === 0 ? 4 : 2;
+      for (let p = 0; p < pairs; p++) {
+        const frac = 0.22 + 0.68 * ((p + 0.3 * rng()) / pairs);
+        const spawnPoint = origin.clone().addScaledVector(dir, length * frac);
+        const scaleFactor = (1 - frac * 0.52) * (0.58 + 0.12 * rng());
+        const childLength = length * scaleFactor;
+        const childRadius = radius * 0.58;
+
+        for (const sign of [-1, 1]) {
+          const yaw = sign * (0.55 + 0.25 * rng());
+          const pitch = 0.12 + 0.14 * rng();
+          const sideAxis = new THREE.Vector3(-dir.z, 0, dir.x);
+          if (sideAxis.lengthSq() < 1e-4) sideAxis.set(1, 0, 0);
+          sideAxis.normalize();
+
+          const childDir = dir
+            .clone()
+            .applyAxisAngle(up, yaw)
+            .applyAxisAngle(sideAxis, -pitch)
+            .normalize();
+
+          growBranch(spawnPoint, childDir, childLength, childRadius, depth + 1);
+        }
+      }
+
+      // Continue main tip slightly upward
+      const sideAxis = new THREE.Vector3(-dir.z, 0, dir.x);
+      if (sideAxis.lengthSq() < 1e-4) sideAxis.set(1, 0, 0);
+      sideAxis.normalize();
+      const tipDir = dir.clone().applyAxisAngle(sideAxis, -0.15).normalize();
+      growBranch(end, tipDir, length * 0.42, radius * 0.55, depth + 1);
+    };
+
+    // Generate whorls of primary boughs from bottom to top of the tree
+    const whorls = 13;
+    for (let w = 0; w < whorls; w++) {
+      const hNorm = 0.03 + 0.91 * (w / (whorls - 1));
+      const y = this.trunkHeight + hNorm * this.coneHeight;
+      const maxRadiusAtY = this.coneRadius * (1 - hNorm * 0.92);
+      const boughsInWhorl = Math.max(4, Math.round(9 - hNorm * 5));
+      const whorlOffset = w * 1.15;
+
+      for (let b = 0; b < boughsInWhorl; b++) {
+        const theta = whorlOffset + (b / boughsInWhorl) * Math.PI * 2 + (rng() - 0.5) * 0.22;
+        // Lower boughs droop slightly, upper boughs angle upward
+        const upwardTilt = 0.06 + 0.38 * hNorm + (rng() - 0.5) * 0.08;
+        const dir = new THREE.Vector3(Math.cos(theta), upwardTilt, Math.sin(theta)).normalize();
+
+        const origin = new THREE.Vector3(0, y, 0);
+        const boughLen = maxRadiusAtY * (0.78 + 0.18 * rng());
+        const boughRadius = Math.max(0.008, 0.026 * (1 - 0.65 * hNorm));
+
+        growBranch(origin, dir, boughLen, boughRadius, 0);
+      }
+    }
+
+    // Crown tuft at the very top
+    const topOrigin = new THREE.Vector3(0, this.trunkHeight + this.coneHeight * 0.9, 0);
+    addSegment(topOrigin, up, this.coneHeight * 0.12, 0.07, true);
+
+    // Build InstancedMesh for woody stems
+    const stemGeo = new THREE.CylinderGeometry(0.45, 1.0, 1.0, 6);
+    const stemMat = new THREE.MeshStandardMaterial({
+      color: 0x543822,
+      roughness: 0.9,
+      metalness: 0.05,
+    });
+    const stemInstanced = new THREE.InstancedMesh(stemGeo, stemMat, stemMatrices.length);
+    stemInstanced.name = 'FractalStems';
+    stemInstanced.castShadow = true;
+    stemInstanced.receiveShadow = true;
+    for (let i = 0; i < stemMatrices.length; i++) {
+      const mat = stemMatrices[i];
+      if (mat) stemInstanced.setMatrixAt(i, mat);
+    }
+
+    // Build InstancedMesh for pine needle clusters with subtle per-instance green variation
+    const needleGeo = new THREE.ConeGeometry(1.0, 1.0, 5);
+    const needleMat = new THREE.MeshStandardMaterial({
+      color: 0x236b38,
+      roughness: 0.82,
+      metalness: 0.04,
+      flatShading: true,
+    });
+    const needleInstanced = new THREE.InstancedMesh(needleGeo, needleMat, needleMatrices.length);
+    needleInstanced.name = 'FractalNeedles';
+    needleInstanced.castShadow = true;
+    needleInstanced.receiveShadow = true;
+    const tempColor = new THREE.Color();
+    for (let i = 0; i < needleMatrices.length; i++) {
+      const mat = needleMatrices[i];
+      if (!mat) continue;
+      needleInstanced.setMatrixAt(i, mat);
+      const shade = 0.82 + 0.36 * rng();
+      tempColor.setRGB(0.11 * shade, 0.38 * shade, 0.19 * shade);
+      needleInstanced.setColorAt(i, tempColor);
+    }
+
+    this.fractalGroup.add(stemInstanced);
+    this.fractalGroup.add(needleInstanced);
+    this.group.add(this.fractalGroup);
+  }
+
+  private buildStarTopper(): THREE.Mesh {
     const geometry = new THREE.OctahedronGeometry(0.11, 0);
     const material = new THREE.MeshStandardMaterial({
       color: 0xffd54f,
@@ -154,13 +365,11 @@ export class ChristmasTree {
     star.position.y = this.trunkHeight + this.coneHeight + 0.07;
     star.rotation.y = Math.PI / 4;
     this.group.add(star);
+    return star;
   }
 
-  private buildLedStrand(rng: () => number): void {
+  private buildLedStrand(rng: () => number): THREE.Line | null {
     const ledGeometry = new THREE.SphereGeometry(0.018, 12, 12);
-    const ledGroup = new THREE.Group();
-    ledGroup.name = 'LedStrand';
-
     const wirePoints: THREE.Vector3[] = [];
 
     for (let id = 0; id < this.ledCount; id++) {
@@ -184,17 +393,17 @@ export class ChristmasTree {
       wirePoints.push(new THREE.Vector3(x, y, z));
 
       const material = new THREE.MeshBasicMaterial({
-        color: this.getDecorativeColor(id, 0),
+        color: this.getDecorativeColor(id, 0, true),
       });
       const mesh = new THREE.Mesh(ledGeometry, material);
       mesh.position.set(x, y, z);
       mesh.userData = { ledId: id };
 
       this.ledMeshes.push(mesh);
-      ledGroup.add(mesh);
+      this.ledGroup.add(mesh);
     }
 
-    // Subtle dark-green wire connecting consecutive LEDs
+    let wire: THREE.Line | null = null;
     if (wirePoints.length >= 2) {
       const curve = new THREE.CatmullRomCurve3(wirePoints);
       const wireGeometry = new THREE.BufferGeometry().setFromPoints(
@@ -205,18 +414,52 @@ export class ChristmasTree {
         transparent: true,
         opacity: 0.65,
       });
-      const wire = new THREE.Line(wireGeometry, wireMaterial);
+      wire = new THREE.Line(wireGeometry, wireMaterial);
       wire.name = 'StrandWire';
-      ledGroup.add(wire);
+      this.ledGroup.add(wire);
     }
 
-    this.group.add(ledGroup);
+    this.group.add(this.ledGroup);
+    return wire;
+  }
+
+  public getTreeStyle(): TreeStyle {
+    return this.currentStyle;
+  }
+
+  public setTreeStyle(style: TreeStyle): void {
+    this.currentStyle = style;
+    this.fractalGroup.visible = style === 'fractal';
+    this.coneGroup.visible = style === 'cone';
+  }
+
+  public getLedMode(): LedMode {
+    return this.currentLedMode;
+  }
+
+  public setLedMode(mode: LedMode): void {
+    this.currentLedMode = mode;
+    this.updateDecorativeAnimation(0);
+  }
+
+  public setOrnamentsVisible(visible: boolean): void {
+    this.ornaments.group.visible = visible;
+  }
+
+  public setStarVisible(visible: boolean): void {
+    this.starMesh.visible = visible;
+  }
+
+  public setStrandWireVisible(visible: boolean): void {
+    if (this.strandWire) {
+      this.strandWire.visible = visible;
+    }
   }
 
   /**
    * Computes a warm festive color for LED `id` at elapsed time `timeSec`.
    */
-  public getDecorativeColor(id: number, timeSec: number): THREE.Color {
+  public getDecorativeColor(id: number, timeSec: number, animate = true): THREE.Color {
     const palette = [
       0xff3b30, // Warm red
       0xffcc00, // Gold
@@ -228,6 +471,10 @@ export class ChristmasTree {
     const baseHex = palette[id % palette.length] ?? 0xfff4d6;
     const color = new THREE.Color(baseHex);
 
+    if (!animate) {
+      return color;
+    }
+
     // Gentle traveling wave + per-LED twinkle
     const wave = 0.72 + 0.28 * Math.sin(timeSec * 2.8 - id * 0.22);
     const twinkle = 0.85 + 0.15 * Math.cos(timeSec * 5.3 + id * 1.7);
@@ -236,14 +483,20 @@ export class ChristmasTree {
   }
 
   /**
-   * Updates LED colors for the interactive decorative animation mode.
+   * Updates LED colors according to the active `LedMode` ('twinkle' | 'steady' | 'off').
    */
   public updateDecorativeAnimation(timeSec: number): void {
+    const isOff = this.currentLedMode === 'off';
+    const animate = this.currentLedMode === 'twinkle';
+
     for (let id = 0; id < this.ledMeshes.length; id++) {
       const mesh = this.ledMeshes[id];
       if (!mesh) continue;
-      mesh.visible = true;
-      mesh.material.color.copy(this.getDecorativeColor(id, timeSec));
+      if (isOff) {
+        mesh.material.color.setHex(0x11161b);
+      } else {
+        mesh.material.color.copy(this.getDecorativeColor(id, timeSec, animate));
+      }
     }
   }
 }

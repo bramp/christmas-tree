@@ -27,8 +27,18 @@ describe('ChristmasTree', () => {
     }
   });
 
-  it('updates decorative LED colors over time', () => {
-    const tree = new ChristmasTree({ ledCount: 8, branchCount: 4 });
+  it('updates decorative LED colors over time and supports toggling styles, LEDs, and ornaments', () => {
+    const tree = new ChristmasTree({ ledCount: 8, branchCount: 4, ornamentCount: 6 });
+    expect(tree.getTreeStyle()).toBe('fractal');
+    expect(tree.fractalGroup.visible).toBe(true);
+    expect(tree.coneGroup.visible).toBe(false);
+    expect(tree.ornaments.baubleMeshes).toHaveLength(6);
+
+    tree.setTreeStyle('cone');
+    expect(tree.getTreeStyle()).toBe('cone');
+    expect(tree.fractalGroup.visible).toBe(false);
+    expect(tree.coneGroup.visible).toBe(true);
+
     const initialHex = tree.ledMeshes[0]?.material.color.getHex();
     tree.updateDecorativeAnimation(1.25);
     const updatedHex = tree.ledMeshes[0]?.material.color.getHex();
@@ -36,5 +46,11 @@ describe('ChristmasTree', () => {
     expect(initialHex).toBeDefined();
     expect(updatedHex).toBeDefined();
     expect(updatedHex).not.toBe(initialHex);
+
+    tree.setLedMode('off');
+    expect(tree.ledMeshes[0]?.material.color.getHex()).toBe(0x11161b);
+
+    tree.setOrnamentsVisible(false);
+    expect(tree.ornaments.group.visible).toBe(false);
   });
 });
