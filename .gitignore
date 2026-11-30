@@ -3,5 +3,6 @@ dist/
 build/
 coverage/
 *.tsbuildinfo
+.vscode/
 .DS_Store
 *.log
