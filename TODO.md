@@ -19,10 +19,10 @@ Scaffold the repository following the standards in `/Users/bramp/personal/update
 
 Build a standalone 3D virtual Christmas tree in the browser that the user can pan, orbit, and zoom around:
 
-- [ ] Implement Three.js viewport (`src/scene/viewer.ts`) with responsive canvas, `PerspectiveCamera`, lighting, and damped `OrbitControls` (orbit, pan, zoom)
-- [ ] Implement procedural Christmas tree (`src/scene/christmasTree.ts`) with trunk cylinder, dark-green foliage cone (`2.0m` height, `0.7m` radius), and 30–50 randomized branch cylinders/cones
-- [ ] Generate 128 addressable LEDs (`src/scene/christmasTree.ts`) wrapped along a noisy helix on the tree surface, storing exact 3D coordinates (`Vec3`) and rendering emissive LED spheres with basic decorative color/twinkle animations
-- [ ] Wire up `src/main.ts` so opening the app launches the interactive 3D Christmas tree immediately
+- [x] Implement Three.js viewport (`src/scene/viewer.ts`) with responsive canvas, `PerspectiveCamera`, lighting, and damped `OrbitControls` (orbit, pan, zoom)
+- [x] Implement procedural Christmas tree (`src/scene/christmasTree.ts`) with trunk cylinder, dark-green foliage cone (`2.0m` height, `0.7m` radius), and 30–50 randomized branch cylinders/cones
+- [x] Generate 128 addressable LEDs (`src/scene/christmasTree.ts`) wrapped along a noisy helix on the tree surface, storing exact 3D coordinates (`Vec3`) and rendering emissive LED spheres with basic decorative color/twinkle animations
+- [x] Wire up `src/main.ts` so opening the app launches the interactive 3D Christmas tree immediately
 
 ## Phase 3: Simulator Realism & Controls
 

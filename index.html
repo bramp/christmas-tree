@@ -27,10 +27,35 @@
         height: 100%;
         position: relative;
       }
+      .hud {
+        position: absolute;
+        left: 16px;
+        bottom: 16px;
+        padding: 10px 14px;
+        border-radius: 10px;
+        background: rgba(12, 18, 32, 0.75);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        backdrop-filter: blur(8px);
+        pointer-events: none;
+        user-select: none;
+        font-size: 13px;
+        line-height: 1.4;
+      }
+      .hud strong {
+        display: block;
+        font-size: 14px;
+        margin-bottom: 2px;
+        color: #ffd54f;
+      }
     </style>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app">
+      <div class="hud">
+        <strong>3D Christmas Tree (128 LEDs)</strong>
+        <span>Left-drag: Orbit · Right-drag: Pan · Scroll: Zoom</span>
+      </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
