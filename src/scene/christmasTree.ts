@@ -121,9 +121,10 @@ export class ChristmasTree {
     const totalHeight = this.trunkHeight + this.coneHeight * 0.92;
     const geometry = new THREE.CylinderGeometry(0.025, 0.14, totalHeight, 14);
     const material = new THREE.MeshStandardMaterial({
-      color: 0x4a2f1b,
-      roughness: 0.9,
-      metalness: 0.05,
+      color: 0x3b2414,
+      roughness: 0.92,
+      metalness: 0.04,
+      envMapIntensity: 0.2,
     });
     const trunk = new THREE.Mesh(geometry, material);
     trunk.name = 'Trunk';
@@ -136,9 +137,10 @@ export class ChristmasTree {
   private buildConeFoliage(rng: () => number): void {
     const geometry = new THREE.ConeGeometry(this.coneRadius, this.coneHeight, 32, 8);
     const material = new THREE.MeshStandardMaterial({
-      color: 0x164a28,
-      roughness: 0.85,
-      metalness: 0.05,
+      color: 0x0d331a,
+      roughness: 0.9,
+      metalness: 0.04,
+      envMapIntensity: 0.25,
       flatShading: true,
     });
     const cone = new THREE.Mesh(geometry, material);
@@ -149,9 +151,10 @@ export class ChristmasTree {
     this.coneGroup.add(cone);
 
     const branchMaterial = new THREE.MeshStandardMaterial({
-      color: 0x1d5c32,
-      roughness: 0.85,
-      metalness: 0.05,
+      color: 0x124222,
+      roughness: 0.88,
+      metalness: 0.04,
+      envMapIntensity: 0.25,
       flatShading: true,
     });
     const unitBranchGeo = new THREE.ConeGeometry(1, 1, 8);
@@ -326,9 +329,10 @@ export class ChristmasTree {
     // Build InstancedMesh for woody stems
     const stemGeo = new THREE.CylinderGeometry(0.45, 1.0, 1.0, 6);
     const stemMat = new THREE.MeshStandardMaterial({
-      color: 0x543822,
-      roughness: 0.9,
-      metalness: 0.05,
+      color: 0x422a18,
+      roughness: 0.92,
+      metalness: 0.04,
+      envMapIntensity: 0.2,
     });
     const stemInstanced = new THREE.InstancedMesh(stemGeo, stemMat, stemMatrices.length);
     stemInstanced.name = 'FractalStems';
@@ -342,9 +346,10 @@ export class ChristmasTree {
     // Build InstancedMesh for pine needle clusters with subtle per-instance brightness variation
     const needleGeo = new THREE.ConeGeometry(1.0, 1.0, 5);
     const needleMat = new THREE.MeshStandardMaterial({
-      color: 0x236b38,
-      roughness: 0.82,
+      color: 0x0f3b1e,
+      roughness: 0.88,
       metalness: 0.04,
+      envMapIntensity: 0.25,
       flatShading: true,
     });
     const needleInstanced = new THREE.InstancedMesh(needleGeo, needleMat, needleMatrices.length);
@@ -357,7 +362,7 @@ export class ChristmasTree {
       if (!mat) continue;
       needleInstanced.setMatrixAt(i, mat);
       // Greyscale multiplier so Three.js material.color * instanceColor avoids double-tinting
-      const shade = 0.72 + 0.56 * rng();
+      const shade = 0.7 + 0.5 * rng();
       tempColor.setRGB(shade, shade, shade);
       needleInstanced.setColorAt(i, tempColor);
     }

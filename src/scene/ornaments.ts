@@ -193,7 +193,7 @@ export class TreeOrnaments {
       clearcoat: 1.0,
       clearcoatRoughness: 0.03,
       reflectivity: 1.0,
-      envMapIntensity: 1.8,
+      envMapIntensity: 2.8,
     });
 
     material.customProgramCacheKey = () => 'bauble-analytical-led-reflections-v2';

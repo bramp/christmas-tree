@@ -48,12 +48,13 @@ export class TreeViewer {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.15;
+    this.renderer.toneMappingExposure = 1.0;
 
     const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
     const roomEnv = new RoomEnvironment();
     this.envRenderTarget = pmremGenerator.fromScene(roomEnv, 0.04);
     this.scene.environment = this.envRenderTarget.texture;
+    this.scene.environmentIntensity = 0.45;
     roomEnv.dispose();
     pmremGenerator.dispose();
 
@@ -81,14 +82,14 @@ export class TreeViewer {
   }
 
   private setupLighting(): void {
-    const ambient = new THREE.AmbientLight(0x9bb8ff, 0.45);
+    const ambient = new THREE.AmbientLight(0x88a8e8, 0.22);
     this.scene.add(ambient);
 
-    const hemisphere = new THREE.HemisphereLight(0xdce8ff, 0x1a2418, 0.55);
+    const hemisphere = new THREE.HemisphereLight(0xbcd0f5, 0x101810, 0.28);
     hemisphere.position.set(0, 5, 0);
     this.scene.add(hemisphere);
 
-    const keyLight = new THREE.DirectionalLight(0xfff1d6, 1.35);
+    const keyLight = new THREE.DirectionalLight(0xffe8c2, 0.95);
     keyLight.position.set(2.8, 4.2, 3.0);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(1024, 1024);
@@ -96,7 +97,7 @@ export class TreeViewer {
     keyLight.shadow.camera.far = 12;
     this.scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0x5c8dff, 0.6);
+    const rimLight = new THREE.DirectionalLight(0x4c7cf0, 0.4);
     rimLight.position.set(-2.5, 2.5, -2.8);
     this.scene.add(rimLight);
   }
@@ -104,9 +105,10 @@ export class TreeViewer {
   private setupFloor(): void {
     const floorGeometry = new THREE.CircleGeometry(3.2, 64);
     const floorMaterial = new THREE.MeshStandardMaterial({
-      color: 0x101827,
-      roughness: 0.92,
+      color: 0x0d1420,
+      roughness: 0.94,
       metalness: 0.05,
+      envMapIntensity: 0.25,
     });
     this.disposableGeometries.push(floorGeometry);
     this.disposableMaterials.push(floorMaterial);
@@ -118,9 +120,10 @@ export class TreeViewer {
 
     const skirtGeometry = new THREE.RingGeometry(0.14, 0.88, 48);
     const skirtMaterial = new THREE.MeshStandardMaterial({
-      color: 0x6b1d24,
-      roughness: 0.85,
+      color: 0x5c161d,
+      roughness: 0.88,
       metalness: 0.05,
+      envMapIntensity: 0.25,
       side: THREE.DoubleSide,
     });
     this.disposableGeometries.push(skirtGeometry);
