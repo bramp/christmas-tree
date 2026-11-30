@@ -47,6 +47,19 @@
         margin-bottom: 2px;
         color: #ffd54f;
       }
+      .hud-credit {
+        margin-top: 4px;
+        font-size: 11px;
+        color: #9fb0c7;
+      }
+      .hud-credit a {
+        color: #ffd54f;
+        text-decoration: none;
+        pointer-events: auto;
+      }
+      .hud-credit a:hover {
+        text-decoration: underline;
+      }
       .controls-panel {
         position: absolute;
         top: 16px;
@@ -135,6 +148,10 @@
       <div class="hud">
         <strong>3D Christmas Tree (128 LEDs)</strong>
         <span>Left-drag: Orbit · Right-drag: Pan · Scroll: Zoom</span>
+        <div class="hud-credit">
+          by <a href="https://bramp.net" target="_blank" rel="noopener noreferrer">bramp.net</a>
+          (2026)
+        </div>
       </div>
     </div>
     <script type="module" src="/src/main.ts"></script>
