@@ -69,6 +69,8 @@ export class TreeViewer {
     this.controls.minDistance = 0.8;
     this.controls.maxDistance = 10;
     this.controls.maxPolarAngle = Math.PI * 0.495;
+    this.controls.autoRotate = true;
+    this.controls.autoRotateSpeed = 1.4;
     this.controls.update();
 
     this.setupLighting();
