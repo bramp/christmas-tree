@@ -95,9 +95,11 @@ export class ChristmasTree {
       coneRadius: this.coneRadius,
       trunkHeight: this.trunkHeight,
       count: options.ornamentCount ?? 18,
+      ledPositions: this.ledPositions,
       seed: seed + 100,
     });
     this.group.add(this.ornaments.group);
+    this.ornaments.syncLedColors(this.ledMeshes, false);
 
     this.setTreeStyle(this.currentStyle);
   }
@@ -519,6 +521,8 @@ export class ChristmasTree {
           mesh.scale.setScalar(1.0);
         }
       }
+
+      this.ornaments.syncLedColors(this.ledMeshes, isOff);
     }
   }
 }

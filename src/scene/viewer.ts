@@ -69,7 +69,6 @@ export class TreeViewer {
     this.setupLighting();
     this.setupFloor();
     this.scene.add(this.tree.group);
-    this.tree.ornaments.updateReflections(this.renderer, this.scene);
 
     this.resizeObserver = new ResizeObserver(() => {
       this.handleResize();
@@ -142,7 +141,6 @@ export class TreeViewer {
       this.animationFrameId = requestAnimationFrame(tick);
       const elapsedSec = (nowMs - this.startTimeMs) / 1000;
       this.tree.updateDecorativeAnimation(elapsedSec);
-      this.tree.ornaments.updateReflections(this.renderer, this.scene, 3);
       this.controls.update();
       this.renderer.render(this.scene, this.camera);
     };

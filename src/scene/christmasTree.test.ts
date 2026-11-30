@@ -55,8 +55,8 @@ describe('ChristmasTree', () => {
     expect(steadyHex0).toBe(steadyHex1);
     expect(tree.ledMeshes[0]?.scale.x).toBe(1.0);
 
-    // Ornaments have CubeCameras and glossy clearcoat materials
-    expect(tree.ornaments.cubeCameras).toHaveLength(6);
+    // Ornaments bind nearby LEDs for fast analytical mirror reflections
+    expect(tree.ornaments.getBoundLedCount(0)).toBeGreaterThan(0);
     expect(tree.ornaments.baubleMeshes[0]?.material.clearcoat).toBe(1.0);
 
     tree.setLedMode('off');

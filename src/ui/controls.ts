@@ -73,7 +73,6 @@ export class ControlsPanel {
       if (!btn) return;
       const value = btn.dataset.value as TreeStyle;
       tree.setTreeStyle(value);
-      this.viewer.tree.ornaments.updateReflections(this.viewer.renderer, this.viewer.scene);
       this.setActiveSegment(styleGroup, value);
     });
 
@@ -83,7 +82,6 @@ export class ControlsPanel {
       if (!btn) return;
       const value = btn.dataset.value as LedMode;
       tree.setLedMode(value);
-      this.viewer.tree.ornaments.updateReflections(this.viewer.renderer, this.viewer.scene);
       this.setActiveSegment(ledGroup, value);
     });
 

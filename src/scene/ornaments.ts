@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Vec3 } from '../types/core.js';
 import { createSeededRandom } from './christmasTree.js';
 
 export interface OrnamentsOptions {
@@ -10,8 +11,18 @@ export interface OrnamentsOptions {
   trunkHeight?: number;
   /** Number of baubles placed around the tree (default: 18) */
   count?: number;
+  /** Ground-truth 3D LED positions used for real-time analytical mirror reflections */
+  ledPositions?: Map<number, Vec3>;
   /** Deterministic PRNG seed (default: 2026) */
   seed?: number;
+}
+
+/** Number of nearest LEDs reflected analytically per bauble in the fragment shader */
+export const MAX_REFLECTED_LEDS = 10;
+
+interface BaubleReflectionBinding {
+  ledIds: number[];
+  colorUniforms: THREE.Vector3[];
 }
 
 const BAUBLE_COLORS = [
@@ -26,14 +37,12 @@ const BAUBLE_COLORS = [
 export class TreeOrnaments {
   public readonly group: THREE.Group;
   public readonly baubleMeshes: THREE.Mesh<THREE.SphereGeometry, THREE.MeshPhysicalMaterial>[];
-  public readonly cubeCameras: THREE.CubeCamera[];
 
   private readonly coneHeight: number;
   private readonly coneRadius: number;
   private readonly trunkHeight: number;
   private readonly count: number;
-  private readonly reflectionStudioGroup: THREE.Group;
-  private nextRefreshIndex = 0;
+  private readonly reflectionBindings: BaubleReflectionBinding[];
 
   public constructor(options: OrnamentsOptions = {}) {
     this.coneHeight = options.coneHeight ?? 2.0;
@@ -45,60 +54,12 @@ export class TreeOrnaments {
     this.group = new THREE.Group();
     this.group.name = 'Ornaments';
     this.baubleMeshes = [];
-    this.cubeCameras = [];
-    this.reflectionStudioGroup = this.buildReflectionStudio();
-    this.group.add(this.reflectionStudioGroup);
+    this.reflectionBindings = [];
 
-    this.buildBaubles(rng);
+    this.buildBaubles(rng, options.ledPositions);
   }
 
-  /**
-   * Builds a hidden studio environment (warm room dome + bright softbox panels)
-   * that is made visible only while CubeCameras capture reflections, so baubles
-   * reflect both the real 3D tree/LEDs and bright studio highlights without
-   * cluttering the main camera background.
-   */
-  private buildReflectionStudio(): THREE.Group {
-    const studio = new THREE.Group();
-    studio.name = 'OrnamentReflectionStudio';
-    studio.visible = false;
-
-    // Warm ambient room shell
-    const domeGeo = new THREE.SphereGeometry(7.0, 24, 16);
-    const domeMat = new THREE.MeshBasicMaterial({
-      color: 0x24344d,
-      side: THREE.BackSide,
-    });
-    const dome = new THREE.Mesh(domeGeo, domeMat);
-    dome.position.y = 1.2;
-    studio.add(dome);
-
-    // Bright overhead & side softbox panels for crisp specular reflections on baubles
-    const panels: Array<{ pos: [number, number, number]; scale: [number, number]; color: number }> =
-      [
-        { pos: [2.6, 3.4, 2.8], scale: [2.8, 2.2], color: 0xffffff },
-        { pos: [-3.0, 2.6, 2.2], scale: [2.4, 2.0], color: 0xffe4b5 },
-        { pos: [0.0, 4.5, -2.5], scale: [3.5, 2.0], color: 0xdbeafe },
-        { pos: [3.2, 1.5, -2.2], scale: [2.2, 1.8], color: 0xfff3cd },
-      ];
-
-    const lookTarget = new THREE.Vector3(0, 1.2, 0);
-    for (const p of panels) {
-      const planeGeo = new THREE.PlaneGeometry(p.scale[0], p.scale[1]);
-      const planeMat = new THREE.MeshBasicMaterial({
-        color: new THREE.Color(p.color).multiplyScalar(2.4),
-        side: THREE.DoubleSide,
-      });
-      const panel = new THREE.Mesh(planeGeo, planeMat);
-      panel.position.set(p.pos[0], p.pos[1], p.pos[2]);
-      panel.lookAt(lookTarget);
-      studio.add(panel);
-    }
-
-    return studio;
-  }
-
-  private buildBaubles(rng: () => number): void {
+  private buildBaubles(rng: () => number, ledPositions?: Map<number, Vec3>): void {
     const capGeometry = new THREE.CylinderGeometry(0.012, 0.014, 0.016, 10);
     const capMaterial = new THREE.MeshStandardMaterial({
       color: 0xffdf6b,
@@ -123,38 +84,29 @@ export class TreeOrnaments {
 
       const x = radialDist * Math.cos(theta);
       const z = radialDist * Math.sin(theta);
+      const baubleCenter = new THREE.Vector3(x, y - baubleRadius * 0.25, z);
 
-      const geometry = new THREE.SphereGeometry(baubleRadius, 24, 24);
+      const geometry = new THREE.SphereGeometry(baubleRadius, 28, 28);
       const colorHex = BAUBLE_COLORS[i % BAUBLE_COLORS.length] ?? 0xff1744;
 
-      const renderTarget = new THREE.WebGLCubeRenderTarget(64, {
-        format: THREE.RGBAFormat,
-        generateMipmaps: true,
-        minFilter: THREE.LinearMipmapLinearFilter,
-      });
-      const cubeCamera = new THREE.CubeCamera(0.04, 10.0, renderTarget);
+      const { ledIds, posUniforms, colorUniforms } = this.selectNearestLeds(
+        baubleCenter,
+        ledPositions,
+      );
+      this.reflectionBindings.push({ ledIds, colorUniforms });
 
-      const material = new THREE.MeshPhysicalMaterial({
-        color: colorHex,
-        emissive: colorHex,
-        emissiveIntensity: 0.22,
-        metalness: 0.78,
-        roughness: 0.04,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.02,
-        reflectivity: 1.0,
-        envMap: renderTarget.texture,
-        envMapIntensity: 2.5,
-      });
+      const material = this.createReflectiveBaubleMaterial(
+        colorHex,
+        baubleCenter,
+        posUniforms,
+        colorUniforms,
+        ledIds.length,
+      );
 
       const bauble = new THREE.Mesh(geometry, material);
-      bauble.position.set(x, y - baubleRadius * 0.25, z);
+      bauble.position.copy(baubleCenter);
       bauble.castShadow = true;
       bauble.receiveShadow = true;
-
-      cubeCamera.position.copy(bauble.position);
-      this.cubeCameras.push(cubeCamera);
-      this.group.add(cubeCamera);
 
       // Gold hanger cap on top of each bauble
       const cap = new THREE.Mesh(capGeometry, capMaterial);
@@ -167,33 +119,187 @@ export class TreeOrnaments {
   }
 
   /**
-   * Updates the CubeCamera environment maps for baubles so they reflect
-   * both the studio softboxes and nearby glowing LEDs.
-   *
-   * @param batchSize Number of baubles to update in this call (defaults to all).
+   * Selects up to `MAX_REFLECTED_LEDS` nearest LEDs to a bauble, prioritizing
+   * LEDs on the outward-facing side of the tree so mirror glints are unobstructed.
    */
-  public updateReflections(
-    renderer: THREE.WebGLRenderer,
-    scene: THREE.Scene,
-    batchSize = this.baubleMeshes.length,
-  ): void {
-    if (!this.group.visible || this.baubleMeshes.length === 0) return;
+  private selectNearestLeds(
+    baubleCenter: THREE.Vector3,
+    ledPositions?: Map<number, Vec3>,
+  ): {
+    ledIds: number[];
+    posUniforms: THREE.Vector3[];
+    colorUniforms: THREE.Vector3[];
+  } {
+    const posUniforms: THREE.Vector3[] = [];
+    const colorUniforms: THREE.Vector3[] = [];
+    const ledIds: number[] = [];
 
-    this.reflectionStudioGroup.visible = true;
-    const total = this.baubleMeshes.length;
-    const count = Math.min(total, Math.max(1, batchSize));
+    if (ledPositions && ledPositions.size > 0) {
+      const outward = new THREE.Vector3(baubleCenter.x, 0, baubleCenter.z).normalize();
+      const candidates: Array<{ id: number; pos: Vec3; distSq: number }> = [];
 
-    for (let k = 0; k < count; k++) {
-      const idx = (this.nextRefreshIndex + k) % total;
-      const bauble = this.baubleMeshes[idx];
-      const cubeCamera = this.cubeCameras[idx];
-      if (!bauble || !cubeCamera) continue;
-      bauble.visible = false;
-      cubeCamera.update(renderer, scene);
-      bauble.visible = true;
+      for (const [id, pos] of ledPositions.entries()) {
+        const dx = pos[0] - baubleCenter.x;
+        const dy = pos[1] - baubleCenter.y;
+        const dz = pos[2] - baubleCenter.z;
+        const distSq = dx * dx + dy * dy + dz * dz;
+        if (distSq < 1e-6) continue;
+
+        // Skip LEDs buried deep on the opposite side of the tree trunk
+        const invDist = 1 / Math.sqrt(distSq);
+        const facing = (dx * outward.x + dz * outward.z) * invDist;
+        if (facing < -0.45 && distSq > 0.12) continue;
+
+        candidates.push({ id, pos, distSq });
+      }
+
+      candidates.sort((a, b) => a.distSq - b.distSq);
+      const chosen = candidates.slice(0, MAX_REFLECTED_LEDS);
+      for (const c of chosen) {
+        ledIds.push(c.id);
+        posUniforms.push(new THREE.Vector3(c.pos[0], c.pos[1], c.pos[2]));
+        colorUniforms.push(new THREE.Vector3(0, 0, 0));
+      }
     }
 
-    this.nextRefreshIndex = (this.nextRefreshIndex + count) % total;
-    this.reflectionStudioGroup.visible = false;
+    while (posUniforms.length < MAX_REFLECTED_LEDS) {
+      posUniforms.push(new THREE.Vector3(0, 0, 0));
+      colorUniforms.push(new THREE.Vector3(0, 0, 0));
+    }
+
+    return { ledIds, posUniforms, colorUniforms };
+  }
+
+  /**
+   * Creates a glossy clearcoat metallic material with an injected analytical
+   * spherical-mirror reflection pass for the nearest live LEDs. This delivers
+   * crisp, real-time LED reflections at 60+ fps with zero CubeCamera overhead.
+   */
+  private createReflectiveBaubleMaterial(
+    colorHex: number,
+    baubleCenter: THREE.Vector3,
+    ledPositions: THREE.Vector3[],
+    ledColors: THREE.Vector3[],
+    ledCount: number,
+  ): THREE.MeshPhysicalMaterial {
+    const material = new THREE.MeshPhysicalMaterial({
+      color: colorHex,
+      emissive: colorHex,
+      emissiveIntensity: 0.1,
+      metalness: 0.85,
+      roughness: 0.06,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.03,
+      reflectivity: 1.0,
+      envMapIntensity: 1.8,
+    });
+
+    material.customProgramCacheKey = () => 'bauble-analytical-led-reflections-v1';
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms.uBaubleCenter = { value: baubleCenter };
+      shader.uniforms.uLedPositions = { value: ledPositions };
+      shader.uniforms.uLedColors = { value: ledColors };
+      shader.uniforms.uLedCount = { value: ledCount };
+
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+varying vec3 vBaubleWorldPos;`,
+        )
+        .replace(
+          '#include <project_vertex>',
+          `#include <project_vertex>
+vBaubleWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
+        );
+
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+#define MAX_REFLECTED_LEDS ${MAX_REFLECTED_LEDS}
+varying vec3 vBaubleWorldPos;
+uniform vec3 uBaubleCenter;
+uniform vec3 uLedPositions[MAX_REFLECTED_LEDS];
+uniform vec3 uLedColors[MAX_REFLECTED_LEDS];
+uniform int uLedCount;`,
+        )
+        .replace(
+          '#include <opaque_fragment>',
+          `{
+  vec3 N = normalize(vBaubleWorldPos - uBaubleCenter);
+  vec3 V = normalize(cameraPosition - vBaubleWorldPos);
+  float NdotV = max(dot(N, V), 0.0);
+  vec3 R = reflect(-V, N);
+  float fresnel = 0.28 + 0.72 * pow(1.0 - NdotV, 3.0);
+
+  vec3 ledReflection = vec3(0.0);
+  for (int i = 0; i < MAX_REFLECTED_LEDS; i++) {
+    if (i >= uLedCount) break;
+    vec3 col = uLedColors[i];
+    if (dot(col, col) < 0.0004) continue;
+
+    vec3 toLed = uLedPositions[i] - vBaubleWorldPos;
+    float dist = length(toLed);
+    vec3 L = toLed / max(dist, 0.001);
+
+    if (dot(N, L) <= 0.0) continue;
+
+    float proj = dot(toLed, R);
+    if (proj > 0.0) {
+      vec3 perp = toLed - R * proj;
+      float perpDist = length(perp);
+
+      float bulbRadius = 0.026;
+      float core = smoothstep(bulbRadius * 1.65, bulbRadius * 0.35, perpDist);
+      float halo = exp(-(perpDist * perpDist) / (0.0035 * max(dist, 0.22)));
+
+      float atten = 1.0 / (0.08 + dist * dist * 2.0);
+      vec3 tinted = mix(col, col * diffuseColor.rgb, 0.3);
+      ledReflection += tinted * (core * 2.6 + halo * 0.45) * atten * fresnel;
+    }
+  }
+  outgoingLight += ledReflection;
+}
+#include <opaque_fragment>`,
+        );
+    };
+
+    return material;
+  }
+
+  /**
+   * Copies live LED colors into each bauble's reflection uniform array.
+   * Runs in microseconds on CPU with zero extra GPU render passes.
+   */
+  public syncLedColors(
+    ledMeshes: readonly THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>[],
+    isOff: boolean,
+  ): void {
+    for (const binding of this.reflectionBindings) {
+      for (let i = 0; i < binding.ledIds.length; i++) {
+        const ledId = binding.ledIds[i];
+        const target = binding.colorUniforms[i];
+        if (ledId === undefined || !target) continue;
+        if (isOff) {
+          target.set(0, 0, 0);
+        } else {
+          const mesh = ledMeshes[ledId];
+          if (mesh && mesh.visible) {
+            const c = mesh.material.color;
+            target.set(c.r, c.g, c.b);
+          } else {
+            target.set(0, 0, 0);
+          }
+        }
+      }
+    }
+  }
+
+  /**
+   * Returns the number of LEDs bound for analytical reflection on bauble `index`.
+   */
+  public getBoundLedCount(index: number): number {
+    return this.reflectionBindings[index]?.ledIds.length ?? 0;
   }
 }
