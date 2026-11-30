@@ -47,6 +47,87 @@
         margin-bottom: 2px;
         color: #ffd54f;
       }
+      .controls-panel {
+        position: absolute;
+        top: 16px;
+        right: 16px;
+        width: 240px;
+        padding: 14px 16px;
+        border-radius: 12px;
+        background: rgba(12, 18, 32, 0.78);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        backdrop-filter: blur(10px);
+        user-select: none;
+        font-size: 13px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      }
+      .controls-header {
+        font-size: 13px;
+        font-weight: 600;
+        letter-spacing: 0.03em;
+        text-transform: uppercase;
+        color: #ffd54f;
+        margin-bottom: 2px;
+      }
+      .control-row {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+      }
+      .control-label {
+        color: #b9c6d8;
+        font-size: 12px;
+      }
+      .segmented-group {
+        display: flex;
+        background: rgba(255, 255, 255, 0.06);
+        border-radius: 7px;
+        padding: 2px;
+        gap: 2px;
+      }
+      .segmented-group button {
+        flex: 1;
+        border: none;
+        background: transparent;
+        color: #c7d3e3;
+        font-size: 12px;
+        font-weight: 500;
+        padding: 5px 8px;
+        border-radius: 5px;
+        cursor: pointer;
+        transition:
+          background 0.15s ease,
+          color 0.15s ease;
+      }
+      .segmented-group button:hover {
+        color: #ffffff;
+      }
+      .segmented-group button.active {
+        background: rgba(255, 213, 79, 0.22);
+        color: #ffd54f;
+      }
+      .control-divider {
+        height: 1px;
+        background: rgba(255, 255, 255, 0.1);
+        margin: 2px 0;
+      }
+      .toggle-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        cursor: pointer;
+        color: #dde6f2;
+        padding: 2px 0;
+      }
+      .toggle-row input[type='checkbox'] {
+        accent-color: #ffd54f;
+        width: 15px;
+        height: 15px;
+        cursor: pointer;
+      }
     </style>
   </head>
   <body>
