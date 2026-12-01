@@ -393,33 +393,122 @@ export class ChristmasTree {
 
   private buildLedStrand(rng: () => number): THREE.Line | null {
     const ledGeometry = new THREE.SphereGeometry(0.018, 12, 12);
-    const wirePoints: THREE.Vector3[] = [];
+    const hMin = 0.04;
+    const hMax = 0.94;
+    const deltaH = hMax - hMin;
 
-    for (let id = 0; id < this.ledCount; id++) {
-      // Progress from bottom (0.04) to near top (0.94) of the cone
-      const t = id / Math.max(1, this.ledCount - 1);
-      const hNorm = 0.04 + 0.9 * t + (rng() - 0.5) * 0.012;
-      const clampedH = Math.min(0.96, Math.max(0.02, hNorm));
+    // Smooth deterministic draping variation so the strand hugs the tree organically
+    // while allowing exact fixed-distance placement between consecutive LEDs.
+    const phases = [
+      rng() * Math.PI * 2,
+      rng() * Math.PI * 2,
+      rng() * Math.PI * 2,
+      rng() * Math.PI * 2,
+      rng() * Math.PI * 2,
+    ] as const;
 
-      const y = this.trunkHeight + clampedH * this.coneHeight;
-      const surfaceRadius = this.coneRadius * (1 - clampedH);
+    const evalCurve = (u: number): Vec3 => {
+      const turnAngle = u * this.helixTurns * Math.PI * 2;
+      const hNoise =
+        0.004 * Math.sin(turnAngle * 1.0 + phases[0]) +
+        0.002 * Math.sin(turnAngle * 2.3 + phases[1]);
+      const hNorm = Math.min(0.96, Math.max(0.02, hMin + deltaH * u + hNoise));
 
-      const angle = t * this.helixTurns * Math.PI * 2 + (rng() - 0.5) * 0.08;
-      const radialOffset = 0.015 + (rng() - 0.5) * 0.025;
-      const r = Math.max(0.03, surfaceRadius + radialOffset);
+      const y = this.trunkHeight + hNorm * this.coneHeight;
+      const surfaceRadius = this.coneRadius * (1 - hNorm);
 
-      const x = r * Math.cos(angle);
-      const z = r * Math.sin(angle);
+      const radialNoise =
+        0.008 * Math.sin(turnAngle * 1.5 + phases[2]) +
+        0.004 * Math.sin(turnAngle * 3.1 + phases[3]);
+      const r = Math.max(0.03, surfaceRadius + 0.015 + radialNoise);
 
-      const pos: Vec3 = [x, y, z];
+      const angle = turnAngle + 0.03 * Math.sin(u * Math.PI * 4 + phases[4]);
+      return [r * Math.cos(angle), y, r * Math.sin(angle)];
+    };
+
+    const distanceBetween = (a: Vec3, b: Vec3): number =>
+      Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+    const positions: Vec3[] = [];
+    let finalU = 0;
+
+    if (this.ledCount === 1) {
+      positions.push(evalCurve(0));
+    } else if (this.ledCount >= 2) {
+      const sampleCount = Math.max(2048, this.ledCount * 32);
+      const samples: Vec3[] = new Array<Vec3>(sampleCount + 1);
+      let totalArcLength = 0;
+      for (let i = 0; i <= sampleCount; i++) {
+        const pt = evalCurve(i / sampleCount);
+        samples[i] = pt;
+        if (i > 0) {
+          totalArcLength += distanceBetween(samples[i - 1]!, pt);
+        }
+      }
+
+      // Walk the curve placing each LED at exact 3D Euclidean distance `spacing` from the previous.
+      const traceStrand = (spacing: number): { pts: Vec3[]; endU: number } | null => {
+        const first = samples[0]!;
+        const pts: Vec3[] = [first];
+        let cur = first;
+        let prevU = 0;
+        let idx = 1;
+
+        for (let k = 1; k < this.ledCount; k++) {
+          while (idx <= sampleCount && distanceBetween(cur, samples[idx]!) < spacing) {
+            idx++;
+          }
+          if (idx > sampleCount) {
+            return null;
+          }
+
+          let lo = Math.max(prevU, (idx - 1) / sampleCount);
+          let hi = idx / sampleCount;
+          for (let iter = 0; iter < 20; iter++) {
+            const mid = (lo + hi) * 0.5;
+            if (distanceBetween(cur, evalCurve(mid)) < spacing) {
+              lo = mid;
+            } else {
+              hi = mid;
+            }
+          }
+
+          prevU = (lo + hi) * 0.5;
+          cur = evalCurve(prevU);
+          pts.push(cur);
+        }
+
+        return { pts, endU: prevU };
+      };
+
+      // Binary search for the largest uniform spacing that fits all LEDs on the strand.
+      let lo = 0;
+      let hi = totalArcLength / (this.ledCount - 1);
+      for (let iter = 0; iter < 40; iter++) {
+        const mid = (lo + hi) * 0.5;
+        if (traceStrand(mid) !== null) {
+          lo = mid;
+        } else {
+          hi = mid;
+        }
+      }
+
+      const solved = traceStrand(lo);
+      if (solved) {
+        positions.push(...solved.pts);
+        finalU = solved.endU;
+      }
+    }
+
+    for (let id = 0; id < positions.length; id++) {
+      const pos = positions[id]!;
       this.ledPositions.set(id, pos);
-      wirePoints.push(new THREE.Vector3(x, y, z));
 
       const material = new THREE.MeshBasicMaterial({
         color: this.getDecorativeColor(id, 0, true),
       });
       const mesh = new THREE.Mesh(ledGeometry, material);
-      mesh.position.set(x, y, z);
+      mesh.position.set(pos[0], pos[1], pos[2]);
       mesh.userData = { ledId: id };
 
       this.ledMeshes.push(mesh);
@@ -427,11 +516,14 @@ export class ChristmasTree {
     }
 
     let wire: THREE.Line | null = null;
-    if (wirePoints.length >= 2) {
-      const curve = new THREE.CatmullRomCurve3(wirePoints);
-      const wireGeometry = new THREE.BufferGeometry().setFromPoints(
-        curve.getPoints(this.ledCount * 3),
-      );
+    if (positions.length >= 2) {
+      const wireSegments = Math.max(this.ledCount * 4, 256);
+      const wirePoints: THREE.Vector3[] = [];
+      for (let i = 0; i <= wireSegments; i++) {
+        const [x, y, z] = evalCurve((i / wireSegments) * finalU);
+        wirePoints.push(new THREE.Vector3(x, y, z));
+      }
+      const wireGeometry = new THREE.BufferGeometry().setFromPoints(wirePoints);
       const wireMaterial = new THREE.LineBasicMaterial({
         color: 0x0d2b16,
         transparent: true,

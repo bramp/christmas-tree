@@ -27,6 +27,29 @@ describe('ChristmasTree', () => {
     }
   });
 
+  it('spaces consecutive LEDs at a fixed 3D distance from bottom to top', () => {
+    const tree = new ChristmasTree({ seed: 1337 });
+    const distances: number[] = [];
+
+    for (let id = 0; id < tree.ledMeshes.length - 1; id++) {
+      const a = tree.ledPositions.get(id);
+      const b = tree.ledPositions.get(id + 1);
+      expect(a).toBeDefined();
+      expect(b).toBeDefined();
+      if (a && b) {
+        distances.push(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]));
+      }
+    }
+
+    expect(distances.length).toBe(127);
+    const expectedSpacing = distances[0]!;
+    expect(expectedSpacing).toBeGreaterThan(0.05);
+
+    for (const d of distances) {
+      expect(d).toBeCloseTo(expectedSpacing, 5);
+    }
+  });
+
   it('updates decorative LED colors over time and supports toggling styles, LEDs, and ornaments', () => {
     const tree = new ChristmasTree({ ledCount: 8, branchCount: 4, ornamentCount: 6 });
     expect(tree.getTreeStyle()).toBe('fractal');
